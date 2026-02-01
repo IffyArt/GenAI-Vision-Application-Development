@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>進階 React useState：批次處理與佇列</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      @keyframes drop-in {
+        0% {
+          transform: translateY(-20px);
+          opacity: 0;
+        }
+        100% {
+          transform: translateY(0);
+          opacity: 1;
+        }
+      }
+      @keyframes consume {
+        0% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.1);
+          fill: #fde047;
+        }
+        100% {
+          transform: scale(0);
+          opacity: 0;
+        }
+      }
+      @keyframes flash-green {
+        0% {
+          stroke: #cbd5e1;
+          stroke-width: 2;
+        }
+        50% {
+          stroke: #10b981;
+          stroke-width: 4;
+        }
+        100% {
+          stroke: #cbd5e1;
+          stroke-width: 2;
+        }
+      }
+      .queue-item {
+        animation: drop-in 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+      }
+      .processing {
+        animation: consume 0.5s ease-in forwards;
+      }
+      .re-rendering {
+        animation: flash-green 1s ease-out;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-slate-900 font-sans text-slate-200 min-h-screen flex flex-col items-center p-4"
+  >
+    <div class="max-w-4xl w-full space-y-6">
+      <div class="text-center space-y-2">
+        <h1 class="text-3xl font-bold text-white">
+          React useState 內部機制：批次處理與佇列
+        </h1>
+        <p class="text-slate-400 text-sm">
+          比較
+          <span class="text-red-400 font-mono">setCount(count + 1)</span> 與
+          <span class="text-green-400 font-mono">setCount(p => p + 1)</span>
+          的差異
+        </p>
+      </div>
+
+      <div
+        class="bg-slate-800 rounded-xl shadow-2xl border border-slate-700 overflow-hidden relative"
+      >
+        <div
+          class="p-4 bg-slate-900/50 border-b border-slate-700 grid grid-cols-1 md:grid-cols-2 gap-4"
+        >
+          <div class="space-y-2">
+            <div
+              class="text-xs font-bold text-slate-500 uppercase tracking-wider"
+            >
+              模式 A：閉包陷阱 (直接更新)
+            </div>
+            <button
+              onclick="addDirectUpdate()"
+              id="btn-direct"
+              class="w-full flex items-center justify-between px-4 py-3 bg-red-500/10 hover:bg-red-500/20 border border-red-500/50 text-red-300 rounded-lg transition-all active:scale-95"
+            >
+              <span class="font-mono text-sm">setCount(count + 1)</span>
+              <i data-lucide="mouse-pointer-2" size="16"></i>
+            </button>
+            <p class="text-xs text-slate-500">
+              連續點擊 3 次，結果只會 +1，因為它讀取的是本次渲染的固定快照。
+            </p>
+          </div>
+
+          <div class="space-y-2">
+            <div
+              class="text-xs font-bold text-slate-500 uppercase tracking-wider"
+            >
+              模式 B：函數式更新 (安全)
+            </div>
+            <button
+              onclick="addFunctionalUpdate()"
+              id="btn-func"
+              class="w-full flex items-center justify-between px-4 py-3 bg-green-500/10 hover:bg-green-500/20 border border-green-500/50 text-green-300 rounded-lg transition-all active:scale-95"
+            >
+              <span class="font-mono text-sm">setCount(n => n + 1)</span>
+              <i data-lucide="mouse-pointer-2" size="16"></i>
+            </button>
+            <p class="text-xs text-slate-500">
+              連續點擊 3 次，結果會 +3，因為它接收佇列中「前一個計算結果」。
+            </p>
+          </div>
+        </div>
+
+        <div class="relative p-6 overflow-x-auto bg-slate-800">
+          <svg
+            viewBox="0 0 800 450"
+            class="w-full h-auto min-w-[600px] select-none"
+          >
+            <defs>
+              <marker
+                id="arrow-gray"
+                markerWidth="10"
+                markerHeight="7"
+                refX="9"
+                refY="3.5"
+                orient="auto"
+              >
+                <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+              </marker>
+              <marker
+                id="arrow-blue"
+                markerWidth="10"
+                markerHeight="7"
+                refX="9"
+                refY="3.5"
+                orient="auto"
+              >
+                <polygon points="0 0, 10 3.5, 0 7" fill="#3b82f6" />
+              </marker>
+            </defs>
+
+            <g transform="translate(20, 50)">
+              <rect
+                id="render-scope"
+                x="0"
+                y="0"
+                width="220"
+                height="350"
+                rx="12"
+                fill="#1e293b"
+                stroke="#334155"
+                stroke-width="2"
+              />
+              <text x="20" y="30" class="fill-slate-400 font-bold text-sm">
+                COMPONENT RENDER
+              </text>
+
+              <g transform="translate(20, 70)">
+                <text x="0" y="0" class="fill-slate-500 text-xs">
+                  Constant Scope:
+                </text>
+                <rect
+                  x="0"
+                  y="10"
+                  width="180"
+                  height="60"
+                  rx="6"
+                  fill="#0f172a"
+                  stroke="#334155"
+                />
+                <text
+                  x="90"
+                  y="45"
+                  text-anchor="middle"
+                  class="fill-white font-mono text-lg"
+                >
+                  const count =
+                  <tspan id="render-count" class="fill-yellow-400">0</tspan>
+                </text>
+              </g>
+
+              <g transform="translate(20, 160)">
+                <text x="0" y="0" class="fill-slate-500 text-xs">
+                  Executed Code:
+                </text>
+                <rect
+                  x="0"
+                  y="10"
+                  width="180"
+                  height="150"
+                  rx="6"
+                  fill="#0f172a"
+                  stroke="#334155"
+                />
+                <foreignObject x="10" y="20" width="160" height="130">
+                  <div
+                    xmlns="http://www.w3.org/1999/xhtml"
+                    class="text-xs text-slate-400 font-mono leading-relaxed p-1"
+                  >
+                    <div id="code-display">Waiting for user input...</div>
+                  </div>
+                </foreignObject>
+              </g>
+            </g>
+
+            <g transform="translate(280, 50)">
+              <text
+                x="100"
+                y="-10"
+                text-anchor="middle"
+                class="fill-slate-400 font-bold text-xs uppercase"
+              >
+                React Update Queue
+              </text>
+
+              <rect
+                x="0"
+                y="0"
+                width="200"
+                height="350"
+                rx="12"
+                fill="#1e293b"
+                stroke="#475569"
+                stroke-width="2"
+                stroke-dasharray="8,8"
+              />
+
+              <g id="queue-group" transform="translate(10, 10)"></g>
+
+              <path d="M -20 280 L 220 280" stroke="#475569" stroke-width="1" />
+              <text
+                x="100"
+                y="310"
+                text-anchor="middle"
+                class="fill-slate-500 text-xs"
+              >
+                Processing Logic:
+              </text>
+              <text
+                id="calc-display"
+                x="100"
+                y="330"
+                text-anchor="middle"
+                class="fill-blue-400 font-mono text-sm font-bold opacity-0"
+              >
+                Computing...
+              </text>
+            </g>
+
+            <g transform="translate(520, 50)">
+              <rect
+                id="master-store"
+                x="0"
+                y="0"
+                width="220"
+                height="150"
+                rx="12"
+                fill="#1e293b"
+                stroke="#3b82f6"
+                stroke-width="2"
+              />
+              <text x="20" y="30" class="fill-blue-400 font-bold text-sm">
+                REACT CORE (MASTER)
+              </text>
+
+              <g transform="translate(35, 60)">
+                <rect
+                  x="0"
+                  y="0"
+                  width="150"
+                  height="60"
+                  rx="8"
+                  fill="#172554"
+                  stroke="#1d4ed8"
+                />
+                <text
+                  x="75"
+                  y="25"
+                  text-anchor="middle"
+                  class="fill-blue-200 text-xs"
+                >
+                  Current Real Value
+                </text>
+                <text
+                  x="75"
+                  y="48"
+                  text-anchor="middle"
+                  class="fill-white font-mono text-2xl font-bold"
+                >
+                  <tspan id="master-value">0</tspan>
+                </text>
+              </g>
+            </g>
+
+            <path
+              d="M 240 110 L 300 110"
+              stroke="#64748b"
+              stroke-width="2"
+              marker-end="url(#arrow-gray)"
+              opacity="0.5"
+            />
+
+            <path
+              d="M 480 200 L 520 125"
+              stroke="#3b82f6"
+              stroke-width="2"
+              stroke-dasharray="4,4"
+              marker-end="url(#arrow-blue)"
+              opacity="0.5"
+            />
+          </svg>
+        </div>
+
+        <div
+          class="bg-slate-900 p-4 border-t border-slate-700 flex justify-between items-center text-sm"
+        >
+          <div class="flex items-center gap-2">
+            <div
+              id="status-dot"
+              class="w-2 h-2 rounded-full bg-slate-500"
+            ></div>
+            <span id="status-text" class="text-slate-400">待機中 (Idle)</span>
+          </div>
+          <button
+            onclick="resetAll()"
+            class="text-slate-500 hover:text-white flex items-center gap-1"
+          >
+            <i data-lucide="refresh-cw" size="14"></i> Reset
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      lucide.createIcons();
+
+      // 系統狀態
+      let renderCount = 0; // 組件目前看到的 count (Snapshot)
+      let masterState = 0; // React 內部的真實 state
+      let updateQueue = []; // 更新佇列
+      let isProcessing = false; // 是否正在處理佇列
+      let timer = null; // 模擬 Batching 的計時器
+
+      // DOM Elements
+      const els = {
+        renderCount: document.getElementById('render-count'),
+        masterValue: document.getElementById('master-value'),
+        queueGroup: document.getElementById('queue-group'),
+        calcDisplay: document.getElementById('calc-display'),
+        codeDisplay: document.getElementById('code-display'),
+        statusText: document.getElementById('status-text'),
+        statusDot: document.getElementById('status-dot'),
+        renderScope: document.getElementById('render-scope'),
+        btnDirect: document.getElementById('btn-direct'),
+        btnFunc: document.getElementById('btn-func'),
+      };
+
+      // 1. 新增：直接更新 (閉包陷阱)
+      function addDirectUpdate() {
+        // 在這裡，我們模擬閉包：這個 action "記住" 了當前的 renderCount
+        const capturedValue = renderCount;
+        const action = {
+          type: 'direct',
+          payload: capturedValue + 1, // 直接計算出結果
+          desc: `set(${capturedValue} + 1)`,
+        };
+        enqueue(action);
+        updateCodeDisplay(`setCount(${capturedValue} + 1) // Direct`);
+      }
+
+      // 2. 新增：函數式更新
+      function addFunctionalUpdate() {
+        const action = {
+          type: 'functional',
+          payload: (n) => n + 1, // 是一個函數
+          desc: `set(n => n + 1)`,
+        };
+        enqueue(action);
+        updateCodeDisplay(`setCount(prev => prev + 1)`);
+      }
+
+      function updateCodeDisplay(text) {
+        const line = document.createElement('div');
+        line.textContent = text;
+        line.className = 'mb-1 text-slate-300';
+        els.codeDisplay.prepend(line);
+        if (els.codeDisplay.children.length > 5)
+          els.codeDisplay.lastChild.remove();
+      }
+
+      // 3. 佇列管理 (Batching)
+      function enqueue(action) {
+        updateQueue.push(action);
+        renderQueueUI();
+
+        setStatus('Waiting for Batch...', 'bg-yellow-500');
+
+        // 模擬 React 的 Batching：如果沒有正在處理，就延遲觸發處理
+        if (!timer && !isProcessing) {
+          timer = setTimeout(() => {
+            processQueue();
+          }, 1500); // 1.5秒延遲讓使用者有時間點擊多次
+        }
+      }
+
+      // 繪製佇列 UI
+      function renderQueueUI() {
+        els.queueGroup.innerHTML = '';
+        updateQueue.forEach((action, index) => {
+          const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          g.setAttribute('transform', `translate(0, ${index * 50})`);
+          g.classList.add('queue-item');
+
+          const rect = document.createElementNS(
+            'http://www.w3.org/2000/svg',
+            'rect',
+          );
+          rect.setAttribute('width', '180');
+          rect.setAttribute('height', '40');
+          rect.setAttribute('rx', '6');
+          // 顏色區分
+          rect.setAttribute(
+            'fill',
+            action.type === 'direct' ? '#7f1d1d' : '#064e3b',
+          );
+          rect.setAttribute(
+            'stroke',
+            action.type === 'direct' ? '#f87171' : '#34d399',
+          );
+
+          const text = document.createElementNS(
+            'http://www.w3.org/2000/svg',
+            'text',
+          );
+          text.setAttribute('x', '90');
+          text.setAttribute('y', '25');
+          text.setAttribute('text-anchor', 'middle');
+          text.setAttribute(
+            'class',
+            'fill-white font-mono text-sm pointer-events-none',
+          );
+          text.textContent = action.desc;
+
+          g.appendChild(rect);
+          g.appendChild(text);
+          els.queueGroup.appendChild(g);
+        });
+      }
+
+      // 4. 處理佇列 (Core Logic)
+      async function processQueue() {
+        isProcessing = true;
+        timer = null;
+        setStatus('Processing Queue...', 'bg-blue-500');
+
+        // 停用按鈕
+        els.btnDirect.disabled = true;
+        els.btnFunc.disabled = true;
+        els.btnDirect.classList.add('opacity-50');
+        els.btnFunc.classList.add('opacity-50');
+
+        // 從最新的 Master State 開始計算
+        let computedState = masterState;
+
+        // 逐一執行動畫與計算
+        const items = Array.from(els.queueGroup.children);
+
+        for (let i = 0; i < updateQueue.length; i++) {
+          const action = updateQueue[i];
+          const uiItem = items[i]; // 對應的 SVG 元素
+
+          // 高亮當前處理項目
+          uiItem.classList.add('processing');
+
+          // 顯示計算邏輯
+          els.calcDisplay.style.opacity = '1';
+
+          if (action.type === 'direct') {
+            // 直接替換：忽略之前的 computedState，直接變成 payload
+            // 這就是為什麼連續呼叫 setCount(count+1) 會失敗，因為它覆蓋了之前的計算
+            const oldState = computedState;
+            computedState = action.payload;
+            els.calcDisplay.textContent = `Replace ${oldState} with ${computedState}`;
+          } else {
+            // 函數式：使用上一次的 computedState
+            const oldState = computedState;
+            computedState = action.payload(oldState);
+            els.calcDisplay.textContent = `fn(${oldState}) => ${computedState}`;
+          }
+
+          // 更新 Master UI 預覽 (暫時)
+          els.masterValue.textContent = computedState;
+
+          await new Promise((r) => setTimeout(r, 800)); // 等待動畫
+        }
+
+        // 完成佇列處理
+        masterState = computedState;
+        updateQueue = [];
+        renderQueueUI();
+        els.calcDisplay.style.opacity = '0';
+
+        // 觸發 Re-render
+        triggerRender();
+      }
+
+      // 5. 執行 Re-render (更新左側 Snapshot)
+      function triggerRender() {
+        setStatus('Re-rendering Component...', 'bg-green-500');
+
+        // 更新 Component 看到的快照值
+        renderCount = masterState;
+
+        // 動畫效果
+        els.renderScope.classList.remove('re-rendering');
+        void els.renderScope.offsetWidth; // force reflow
+        els.renderScope.classList.add('re-rendering');
+
+        setTimeout(() => {
+          els.renderCount.textContent = renderCount;
+          els.codeDisplay.innerHTML = 'Render complete.';
+
+          // 恢復待機
+          setStatus('Idle', 'bg-slate-500');
+          isProcessing = false;
+          els.btnDirect.disabled = false;
+          els.btnFunc.disabled = false;
+          els.btnDirect.classList.remove('opacity-50');
+          els.btnFunc.classList.remove('opacity-50');
+        }, 500);
+      }
+
+      function setStatus(text, colorClass) {
+        els.statusText.textContent = text;
+        els.statusDot.className = `w-2 h-2 rounded-full ${colorClass}`;
+      }
+
+      function resetAll() {
+        renderCount = 0;
+        masterState = 0;
+        updateQueue = [];
+        clearTimeout(timer);
+        timer = null;
+        isProcessing = false;
+
+        els.renderCount.textContent = '0';
+        els.masterValue.textContent = '0';
+        els.queueGroup.innerHTML = '';
+        els.codeDisplay.innerHTML = 'Waiting for user input...';
+        els.calcDisplay.style.opacity = '0';
+
+        setStatus('Idle', 'bg-slate-500');
+        els.btnDirect.disabled = false;
+        els.btnFunc.disabled = false;
+        els.btnDirect.classList.remove('opacity-50');
+        els.btnFunc.classList.remove('opacity-50');
+      }
+    </script>
+  </body>
+</html>
