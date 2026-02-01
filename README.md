@@ -115,7 +115,7 @@ AI 已從「玩具」變成「生產力工具」：
 - **產品設計 (Product Design)**：
   - _CMF 探索_：針對同一個造型的吹風機，快速生成 50 種不同的 Color (色彩), Material (材質), Finish (表面處理) 組合。
 
-<video src="./assets/1-3-1-Industry.mp4" controls width="100%"></video>
+<video src="./assets/videos/1-3-1-Industry.mp4" controls width="100%"></video>
 
 ---
 
