@@ -1,5 +1,12 @@
 # AI 應用與開發 圖像生成與應用
 
+<style>
+    img {
+        width: 100%;
+        height: auto;
+    }
+</style>
+
 ## 一、前言說明：AI 圖像生成的底層邏輯
 
 ### 1. 生成式 AI 的演進 (The Evolution)
@@ -12,7 +19,21 @@
 - **核心邏輯**：**「人寫規則，電腦執行」**。
 - **運作方式**：藝術家透過程式碼撰寫明確的邏輯（如：`if (x > 100) drawCircle()`）並引入「隨機數 (Randomness)」來創造變化。即使圖像再複雜，其背後的每一筆畫都是人類邏輯的延伸。
 
-[範例連結](./assets/html/1-1-1-p5js.html)
+##### 演算法生成藝術圖解
+
+![1-1-1-p5js](assets/images/1-1-1-p5js.jpeg)
+
+> **演算法藝術的應用場景**
+>
+> - **互動裝置藝術 (Interactive Installation)**：結合感測器，當人走過去時，牆上的幾何圖形會跟著變化 (e.g., TeamLab)。
+> - **資料視覺化 (Data Visualization)**：將複雜的天氣數據、股市漲跌，轉化為有機的流動圖形。
+> - **特點區隔**：這階段的創作是「可解釋的」(Explainable)，每一條線為什麼這樣畫，工程師都解釋得出來；而後面的 AI 生成，更多了「不可解釋」的黑盒子特性。
+
+[P5.js 教學線上範例 - https://iffyart.github.io/GenAI-Vision-Application-Development/assets/html/1-1-1-p5js.html](https://iffyart.github.io/GenAI-Vision-Application-Development/assets/html/1-1-1-p5js.html)
+
+[線上背景圖片產生器範例 - https://bgjar.com/](https://bgjar.com/)
+
+---
 
 #### **階段二：對抗生成網路 (GANs, Generative Adversarial Networks)**
 
@@ -22,6 +43,10 @@
   2.  **判別器 (Discriminator) - 警察**：負責分辨這張鈔票是真鈔還是假鈔（分辨真圖與 AI 圖）。
   - _結果_：警察越來越會驗鈔，偽造者的技術也被迫越來越高超，最終生成出以假亂真的圖片。
 
+##### 對抗生成網路圖解
+
+![1-1-2-GAN](assets/images/1-1-2-GAN.jpeg)
+
 #### **階段三：擴散模型 (Diffusion Models)**
 
 - **核心邏輯**：**「從毀滅中重建」**。
@@ -29,10 +54,20 @@
   - **Forward (加噪)**：想像將一滴墨水滴入水中，直到整杯水變混濁（純雜訊）。
   - **Reverse (去噪)**：AI 學習如何從這杯混濁的髒水中，逆向推導還原回最初的那滴墨水。這種方式比 GANs 更穩定，且能產生更多樣化的細節。
 
-> **[🖼️ 圖像說明 1]**
->
-> - **內容**：三階段演化圖。左邊是 p5.js 的幾何線條；中間是 GAN 生成的模糊人臉；右邊是 Diffusion 生成的高清細節圖。
-> - **標註**：從「規則」到「對抗」再到「去噪」的演進。這是在大模型上「外掛」一個小微調包，讓 AI 快速學會特定的畫風或角色，解決了「通用模型不懂特定需求」的痛點。
+##### 擴散模型去噪過程圖解
+
+![1-1-3-Diffusion](assets/images/1-1-3-Diffusion.jpeg)
+
+##### AI 生成演化三階段圖解
+
+左邊是 p5.js 的幾何線條；中間是 GAN 生成的模糊人臉；右邊是 Diffusion 生成的高清細節圖
+![1-1-4-AI-Evolution](assets/images/1-1-4-AI-Evolution.jpeg)
+
+##### 使用不同風格的 AI 生成圖片
+
+使用不同的關鍵字，可以生成不同的風格的圖片，這就是藉由 CLIP 將文字與圖像映射到同一個向量空間，引導擴散模型朝該方向生成。
+
+![1-1-5-AI-Style](assets/images/1-1-5-AI-Style.jpeg)
 
 ### 2. 技術概念解析 (Core Concepts)
 
@@ -52,6 +87,9 @@
 
 - **概念**：除了文字 Prompt，我們還能給 AI 更多限制。像是給它一張線條圖 (Canny)、一張深度圖 (Depth) 或是一個人體骨架圖 (OpenPose)。這就是 **ControlNet** 的核心。
 
+> **[🖼️ ]**
+> ![1-2-1-ControlNet](assets/images/1-2-1-ControlNet.jpeg)
+
 ### 3. 現行應用與各產業範例 (Industry Use Cases)
 
 AI 已從「玩具」變成「生產力工具」：
@@ -59,21 +97,25 @@ AI 已從「玩具」變成「生產力工具」：
 - **遊戲開發 (Game Dev)**：
   - _資產生成_：生成無接縫貼圖 (Seamless Texture)、UI 圖示、道具 Icon。
   - _3D 輔助_：先用 AI 生成三視圖，建模師再依此建模；甚至直接將圖轉為 3D 模型 (TripoSR / Meshy)。
+  - _NPC 對話_：利用 LLM + TTS 結合圖像生成，創造有臉孔且能即時語音互動的 NPC。
 - **建築與室內設計 (Architecture)**：
   - _快速渲染_：將隨手畫的潦草草圖 (Scribble)，透過 ControlNet 瞬間渲染具體的材質與光影。
   - _風格遷徙_：同一個客廳模型，一鍵切換「北歐風」、「工業風」、「日式侘寂風」給客戶挑選。
 - **時尚與電商 (Fashion & E-commerce)**：
   - **虛擬試穿 (VTON)**：不需外拍，利用 AI 將衣服「穿」在不同模特兒身上 (ID-Preserving)。
   - **場景合成**：將棚拍的球鞋，透過 Inpainting (重繪) 技術，自然地合成到「雨後的東京街頭」。
+- **影視動畫 (Film & Animation)**：
+  - _動態分鏡 (Animatic)_：用 AI 快速生成有氛圍的分鏡腳本，甚至生成簡易動態預覽 (Gen-2 / Kling)，節省前期溝通成本。
+  - _Matte Painting_：生成壯闊的科幻城市背景或外星球地貌，供合成師使用。
+- **漫畫與連環畫 (Comics & Webtoons)**：
+  - _背景輔助_：漫畫家繪製角色，AI 自動生成繁複的教室、街道背景（需訓練專屬 Style LoRA）。
+  - _上色助手_：將黑白線稿自動上色，提供配色靈感。
+- **行銷與社群 (Marketing)**：
+  - _時事跟風_：當網路上出現熱門迷因（如：大谷翔平愛犬），小編能在一分鐘內生成自家吉祥物與該迷因互動的圖片。
 - **產品設計 (Product Design)**：
   - _CMF 探索_：針對同一個造型的吹風機，快速生成 50 種不同的 Color (色彩), Material (材質), Finish (表面處理) 組合。
 
-> **[🎥 動圖/影片展示]**
->
-> - **內容**：左側是簡單的火柴人骨架在跳舞，右側是 AI 即時生成的真人舞者影片 (AnimateDiff + ControlNet)。
-> - **目的**：展示「條件控制」如何精準操控 AI 生成的動作。
->
-> * **目的**：展示「可控性」在專業領域的應用。
+<video src="./assets/1-3-1-Industry.mp4" controls width="100%"></video>
 
 ---
 
