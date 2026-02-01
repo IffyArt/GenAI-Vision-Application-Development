@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>演算法生成藝術原理示範</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+
+      body {
+        font-family: 'Inter', sans-serif;
+      }
+      .font-mono {
+        font-family: 'JetBrains Mono', monospace;
+      }
+
+      /* 掃描線特效 */
+      .scanline {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 2px;
+        background: rgba(16, 185, 129, 0.5);
+        box-shadow: 0 0 10px rgba(16, 185, 129, 0.8);
+        pointer-events: none;
+        display: none;
+      }
+
+      /* 當前處理中的網格高亮 */
+      .cursor-highlight {
+        fill: none;
+        stroke: #ef4444;
+        stroke-width: 2;
+        stroke-dasharray: 4;
+        animation: dash 1s linear infinite;
+      }
+      @keyframes dash {
+        to {
+          stroke-dashoffset: 8;
+        }
+      }
+
+      /* 藝術元素的進場動畫 */
+      .art-element {
+        transform-box: fill-box;
+        transform-origin: center;
+        opacity: 0;
+        animation: pop-in 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+      }
+      @keyframes pop-in {
+        0% {
+          transform: scale(0);
+          opacity: 0;
+        }
+        100% {
+          transform: scale(1);
+          opacity: 1;
+        }
+      }
+    </style>
+  </head>
+  <body
+    class="bg-gray-950 text-gray-200 h-screen flex flex-col overflow-hidden"
+  >
+    <header
+      class="h-16 border-b border-gray-800 flex items-center justify-between px-6 bg-gray-900/50 backdrop-blur"
+    >
+      <div class="flex items-center gap-2">
+        <i data-lucide="cpu" class="text-emerald-400"></i>
+        <h1 class="font-bold text-lg tracking-wide">
+          AlgoArt <span class="text-gray-500 font-normal">Lab</span>
+        </h1>
+      </div>
+      <div class="text-xs text-gray-500 font-mono">
+        Generative Art Visualization v1.0
+      </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+      <aside
+        class="w-80 bg-gray-900 border-r border-gray-800 flex flex-col z-10 shadow-2xl overflow-y-auto"
+      >
+        <div class="p-6 space-y-8">
+          <div class="space-y-6">
+            <div
+              class="flex items-center gap-2 text-emerald-400 border-b border-gray-800 pb-2"
+            >
+              <i data-lucide="sliders" size="16"></i>
+              <span class="text-xs font-bold uppercase tracking-wider"
+                >Parameters (變數)</span
+              >
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs">
+                <label class="text-gray-400">Grid Size (Loop Iterations)</label>
+                <span id="val-grid" class="font-mono text-emerald-400">10</span>
+              </div>
+              <input
+                type="range"
+                id="inp-grid"
+                min="5"
+                max="20"
+                value="10"
+                class="w-full accent-emerald-500 h-1 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+              />
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs">
+                <label class="text-gray-400">Entropy (Randomness)</label>
+                <span id="val-chaos" class="font-mono text-pink-400">50%</span>
+              </div>
+              <input
+                type="range"
+                id="inp-chaos"
+                min="0"
+                max="100"
+                value="50"
+                class="w-full accent-pink-500 h-1 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+              />
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex justify-between text-xs">
+                <label class="text-gray-400">Simulation Speed</label>
+                <span id="val-speed" class="font-mono text-blue-400">Fast</span>
+              </div>
+              <input
+                type="range"
+                id="inp-speed"
+                min="10"
+                max="500"
+                value="50"
+                class="w-full accent-blue-500 h-1 bg-gray-700 rounded-lg appearance-none cursor-pointer"
+                style="direction: rtl"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-4">
+            <div
+              class="flex items-center gap-2 text-blue-400 border-b border-gray-800 pb-2"
+            >
+              <i data-lucide="code-2" size="16"></i>
+              <span class="text-xs font-bold uppercase tracking-wider"
+                >Algorithm Logic</span
+              >
+            </div>
+
+            <div
+              class="bg-gray-950 p-4 rounded-lg font-mono text-xs leading-relaxed text-gray-400 border border-gray-800 relative"
+            >
+              <div
+                id="code-highlight"
+                class="absolute left-0 w-full bg-gray-800/50 transition-all duration-200"
+                style="height: 1.5em; top: 1em; display: none"
+              ></div>
+
+              <div id="line-1">
+                <span class="text-purple-400">for</span> (x
+                <span class="text-purple-400">in</span> grid) {
+              </div>
+              <div id="line-2" class="pl-4">
+                <span class="text-purple-400">for</span> (y
+                <span class="text-purple-400">in</span> grid) {
+              </div>
+              <div id="line-3" class="pl-8 text-gray-500">
+                // 1. Determine Position
+              </div>
+              <div id="line-4" class="pl-8">pos = calculatePos(x, y);</div>
+              <div id="line-5" class="pl-8 text-gray-500">
+                // 2. Apply Randomness
+              </div>
+              <div id="line-6" class="pl-8">
+                offset = <span class="text-pink-400">random()</span> * chaos;
+              </div>
+              <div id="line-7" class="pl-8">color = pickPalette();</div>
+              <div id="line-8" class="pl-8 text-gray-500">// 3. Draw Shape</div>
+              <div id="line-9" class="pl-8">drawShape(pos, offset, color);</div>
+              <div id="line-10" class="pl-4">}</div>
+              <div id="line-11">}</div>
+            </div>
+          </div>
+
+          <button
+            id="btn-generate"
+            class="w-full py-4 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg shadow-lg shadow-emerald-900/20 transition-all active:scale-95 flex items-center justify-center gap-2"
+          >
+            <i data-lucide="play"></i> Run Algorithm
+          </button>
+        </div>
+      </aside>
+
+      <main class="flex-1 bg-gray-900 relative flex flex-col">
+        <div class="absolute top-4 right-4 w-64 z-20 space-y-2">
+          <div
+            class="bg-gray-800/90 backdrop-blur p-3 rounded border border-gray-700 text-xs font-mono shadow-xl"
+          >
+            <div
+              class="flex justify-between text-gray-400 mb-2 uppercase font-bold tracking-wider"
+            >
+              System Log
+            </div>
+            <div
+              id="log-container"
+              class="space-y-1 h-32 overflow-hidden flex flex-col-reverse"
+            >
+              <div class="text-gray-600 italic">Waiting to start...</div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="flex-1 flex items-center justify-center p-8 bg-[radial-gradient(#1f2937_1px,transparent_1px)] [background-size:20px_20px]"
+        >
+          <div class="relative shadow-2xl">
+            <svg
+              id="canvas"
+              width="600"
+              height="600"
+              viewBox="0 0 600 600"
+              class="bg-gray-950 border border-gray-700 rounded-sm"
+            >
+              <defs>
+                <filter id="glow">
+                  <feGaussianBlur stdDeviation="2.5" result="coloredBlur" />
+                  <feMerge>
+                    <feMergeNode in="coloredBlur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <g id="grid-lines" stroke="#1f2937" stroke-width="1"></g>
+              <g id="art-layer"></g>
+              <rect
+                id="cursor"
+                width="0"
+                height="0"
+                class="cursor-highlight"
+                style="display: none"
+              ></rect>
+            </svg>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      lucide.createIcons();
+
+      // 狀態變數
+      let isRunning = false;
+      let controller = new AbortController(); // 用於中斷舊的執行緒
+
+      // DOM 元素
+      const els = {
+        canvas: document.getElementById('canvas'),
+        artLayer: document.getElementById('art-layer'),
+        gridLines: document.getElementById('grid-lines'),
+        cursor: document.getElementById('cursor'),
+        btn: document.getElementById('btn-generate'),
+        highlight: document.getElementById('code-highlight'),
+        logs: document.getElementById('log-container'),
+        inputs: {
+          grid: document.getElementById('inp-grid'),
+          chaos: document.getElementById('inp-chaos'),
+          speed: document.getElementById('inp-speed'),
+        },
+        displays: {
+          grid: document.getElementById('val-grid'),
+          chaos: document.getElementById('val-chaos'),
+          speed: document.getElementById('val-speed'),
+        },
+      };
+
+      // 配色方案 (Palette)
+      const palettes = [
+        ['#10b981', '#34d399', '#059669', '#047857'], // Emerald
+        ['#f472b6', '#ec4899', '#db2777', '#be185d'], // Pink
+        ['#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8'], // Blue
+        ['#fbbf24', '#f59e0b', '#d97706', '#b45309'], // Amber
+      ];
+
+      // 更新顯示數值
+      function updateDisplays() {
+        els.displays.grid.textContent = els.inputs.grid.value;
+        els.displays.chaos.textContent = els.inputs.chaos.value + '%';
+
+        const speed = els.inputs.speed.value;
+        els.displays.speed.textContent =
+          speed < 50 ? 'Real-time' : speed > 200 ? 'Slow' : 'Normal';
+      }
+
+      // 綁定輸入事件
+      Object.values(els.inputs).forEach((inp) =>
+        inp.addEventListener('input', updateDisplays),
+      );
+
+      // 日誌功能
+      function addLog(text, colorClass = 'text-gray-300') {
+        const line = document.createElement('div');
+        line.className = `${colorClass} border-b border-gray-800/50 pb-1`;
+        line.innerHTML = `<span class="opacity-50 text-[10px] mr-2">${new Date().toLocaleTimeString().split(' ')[0]}</span>${text}`;
+        els.logs.prepend(line);
+        if (els.logs.children.length > 8) els.logs.lastChild.remove();
+      }
+
+      // 代碼行高亮
+      function highlightLine(lineIds) {
+        // 簡化版：只針對演示，不精確對應高度，僅視覺效果
+        // 實際應用需要計算 offsetTop
+        const firstLine = document.getElementById(lineIds[0]);
+        if (firstLine) {
+          els.highlight.style.display = 'block';
+          els.highlight.style.top = firstLine.offsetTop + 'px';
+          els.highlight.style.height = lineIds.length * 1.5 + 'em';
+        }
+      }
+
+      // --- 核心演算法邏輯 ---
+
+      async function runGenerativeArt() {
+        if (isRunning) {
+          controller.abort(); // 停止上一次執行
+          controller = new AbortController();
+        }
+        isRunning = true;
+        els.btn.innerHTML =
+          '<i data-lucide="loader-2" class="animate-spin"></i> Processing...';
+        els.btn.classList.add('opacity-50', 'cursor-not-allowed');
+        lucide.createIcons();
+
+        // 清除畫布
+        els.artLayer.innerHTML = '';
+        els.gridLines.innerHTML = '';
+        els.logs.innerHTML = '';
+        addLog('System initialized.', 'text-emerald-400');
+
+        // 獲取參數
+        const gridSize = parseInt(els.inputs.grid.value);
+        const chaosLevel = parseInt(els.inputs.chaos.value) / 100; // 0.0 to 1.0
+        const delay = parseInt(els.inputs.speed.value);
+        const cellSize = 600 / gridSize;
+        const signal = controller.signal;
+
+        // 繪製背景網格線 (視覺輔助)
+        for (let i = 1; i < gridSize; i++) {
+          const pos = i * cellSize;
+          els.gridLines.innerHTML += `<line x1="${pos}" y1="0" x2="${pos}" y2="600" />`;
+          els.gridLines.innerHTML += `<line x1="0" y1="${pos}" x2="600" y2="${pos}" />`;
+        }
+
+        // 設定游標大小
+        els.cursor.style.display = 'block';
+        els.cursor.setAttribute('width', cellSize);
+        els.cursor.setAttribute('height', cellSize);
+
+        try {
+          // 巢狀迴圈：生成藝術的核心結構
+          highlightLine(['line-1', 'line-2']);
+          addLog('Starting nested loops...', 'text-blue-400');
+
+          for (let x = 0; x < gridSize; x++) {
+            for (let y = 0; y < gridSize; y++) {
+              if (signal.aborted) throw new Error('Stopped');
+
+              // 1. 定位 (Positioning)
+              highlightLine(['line-3', 'line-4']);
+              const posX = x * cellSize;
+              const posY = y * cellSize;
+
+              // 移動視覺化游標
+              els.cursor.setAttribute('x', posX);
+              els.cursor.setAttribute('y', posY);
+
+              // 等待 (模擬運算時間，讓人眼看清楚過程)
+              await new Promise((r) => setTimeout(r, delay));
+
+              // 2. 計算隨機性 (Randomness)
+              highlightLine(['line-5', 'line-6', 'line-7']);
+
+              // 決定是否繪製 (基於混亂度的機率，增加負空間)
+              const shouldDraw = Math.random() > 0.1 * chaosLevel;
+
+              if (shouldDraw) {
+                // 計算偏移量 (Offset)
+                // 混亂度越高，偏移範圍越大
+                const maxOffset = cellSize * 0.4 * chaosLevel;
+                const offsetX = (Math.random() - 0.5) * 2 * maxOffset;
+                const offsetY = (Math.random() - 0.5) * 2 * maxOffset;
+
+                // 計算旋轉 (Rotation)
+                const rotation = (Math.random() - 0.5) * 90 * chaosLevel;
+
+                // 選擇顏色
+                const palette =
+                  palettes[Math.floor(Math.random() * palettes.length)];
+                const color =
+                  palette[Math.floor(Math.random() * palette.length)];
+
+                // Log 決策過程 (偶爾顯示，避免刷屏)
+                if (Math.random() > 0.8) {
+                  addLog(
+                    `Cell [${x},${y}]: Offset ${Math.floor(offsetX)}px`,
+                    'text-gray-500',
+                  );
+                }
+
+                // 3. 繪製圖形 (Drawing)
+                highlightLine(['line-8', 'line-9']);
+
+                // 創建 SVG 元素
+                // 我們這裡畫一個矩形，也可以改成圓形或線條
+                const rectSize = cellSize * (0.5 + Math.random() * 0.4); // 隨機大小
+                const rect = document.createElementNS(
+                  'http://www.w3.org/2000/svg',
+                  'rect',
+                );
+
+                rect.setAttribute(
+                  'x',
+                  posX + (cellSize - rectSize) / 2 + offsetX,
+                );
+                rect.setAttribute(
+                  'y',
+                  posY + (cellSize - rectSize) / 2 + offsetY,
+                );
+                rect.setAttribute('width', rectSize);
+                rect.setAttribute('height', rectSize);
+                rect.setAttribute('fill', 'none');
+                rect.setAttribute('stroke', color);
+                rect.setAttribute('stroke-width', 2 + Math.random() * 2);
+
+                // 應用旋轉 (圍繞中心點)
+                const cx = posX + cellSize / 2 + offsetX;
+                const cy = posY + cellSize / 2 + offsetY;
+                rect.setAttribute(
+                  'transform',
+                  `rotate(${rotation}, ${cx}, ${cy})`,
+                );
+
+                rect.classList.add('art-element');
+
+                // 添加濾鏡效果 (如果是高混亂度)
+                if (chaosLevel > 0.8 && Math.random() > 0.5) {
+                  rect.setAttribute('filter', 'url(#glow)');
+                }
+
+                els.artLayer.appendChild(rect);
+              } else {
+                if (delay > 20)
+                  addLog(`Cell [${x},${y}]: Skipped (Random)`, 'text-gray-600');
+              }
+            }
+          }
+
+          addLog('Generation Complete.', 'text-emerald-400 font-bold');
+          els.highlight.style.display = 'none';
+          els.cursor.style.display = 'none';
+        } catch (e) {
+          if (e.message !== 'Stopped') console.error(e);
+        } finally {
+          if (!controller.signal.aborted) {
+            isRunning = false;
+            els.btn.innerHTML = '<i data-lucide="play"></i> Run Algorithm';
+            els.btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            lucide.createIcons();
+          }
+        }
+      }
+
+      // 初始化
+      updateDisplays();
+      els.btn.addEventListener('click', runGenerativeArt);
+    </script>
+  </body>
+</html>
