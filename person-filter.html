@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Person Directory | Search & Filter</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #7c4dff;
+            --primary-glow: rgba(124, 77, 255, 0.4);
+            --bg: #0a0b10;
+            --card-bg: rgba(255, 255, 255, 0.03);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --text-main: #e0e0e0;
+            --text-dim: #94a3b8;
+            --glass-blur: 12px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem 1rem;
+            background-image: 
+                radial-gradient(circle at 20% 20%, rgba(124, 77, 255, 0.15) 0%, transparent 40%),
+                radial-gradient(circle at 80% 80%, rgba(0, 229, 255, 0.1) 0%, transparent 40%);
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            z-index: 1;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 3rem;
+            animation: fadeInDown 0.8s ease-out;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #fff 0%, #a5b4fc 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+        }
+
+        p.subtitle {
+            color: var(--text-dim);
+            font-size: 1.1rem;
+        }
+
+        .search-box {
+            position: relative;
+            margin-bottom: 2rem;
+            animation: fadeInUp 0.8s ease-out 0.2s backwards;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 1.2rem 1.5rem;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            color: #fff;
+            font-size: 1.1rem;
+            outline: none;
+            backdrop-filter: blur(var(--glass-blur));
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        input[type="text"]:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 4px var(--primary-glow);
+            transform: translateY(-2px);
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            color: var(--text-dim);
+            font-size: 0.9rem;
+            animation: fadeIn 1s ease-out 0.4s backwards;
+        }
+
+        #results-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 1rem;
+            animation: fadeIn 1s ease-out 0.6s backwards;
+        }
+
+        .person-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 1.2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            backdrop-filter: blur(var(--glass-blur));
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .person-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: var(--primary);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .person-card:hover {
+            transform: translateX(5px) scale(1.02);
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .person-card:hover::before {
+            opacity: 1;
+        }
+
+        .person-name {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .person-id {
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 0.85rem;
+            color: var(--primary);
+            letter-spacing: 1px;
+            background: rgba(124, 77, 255, 0.1);
+            padding: 2px 8px;
+            border-radius: 4px;
+            width: fit-content;
+        }
+
+        .no-results {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-dim);
+            background: var(--card-bg);
+            border-radius: 16px;
+            border: 1px dashed var(--card-border);
+        }
+
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--card-border);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--primary);
+        }
+
+        @media (max-width: 600px) {
+            #results-list {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Person Directory</h1>
+            <p class="subtitle">Quick search by Name or ID</p>
+        </header>
+
+        <main>
+            <div class="search-box">
+                <input type="text" id="search-input" placeholder="Type name or ID to filter..." autocomplete="off">
+            </div>
+
+            <div class="stats">
+                <span id="count-text">Loading directory...</span>
+                <span id="status-dot"></span>
+            </div>
+
+            <div id="results-list">
+                <!-- Results will be injected here -->
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let peopleData = [];
+
+        async function init() {
+            try {
+                const response = await fetch('person.json');
+                if (!response.ok) throw new Error('Failed to load person.json');
+                peopleData = await response.json();
+                
+                renderResults(peopleData);
+                
+                document.getElementById('search-input').addEventListener('input', handleSearch);
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('results-list').innerHTML = `
+                    <div class="no-results">
+                        <p style="color: #ff5252;">Error loading data.</p>
+                        <p style="font-size: 0.9rem; margin-top: 0.5rem;">${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        function renderResults(data) {
+            const listElement = document.getElementById('results-list');
+            const countElement = document.getElementById('count-text');
+            
+            if (data.length === 0) {
+                listElement.innerHTML = `<div class="no-results">No matches found for your search.</div>`;
+                countElement.innerText = `Found 0 results`;
+                return;
+            }
+
+            listElement.innerHTML = data.map(person => `
+                <div class="person-card" onclick="copyId('${person.id}')">
+                    <div class="person-name">${person.name}</div>
+                    <div class="person-id">ID: ${person.id}</div>
+                </div>
+            `).join('');
+
+            countElement.innerText = `Showing ${data.length} entries`;
+        }
+
+        function handleSearch(e) {
+            const query = e.target.value.toLowerCase().trim();
+            
+            if (!query) {
+                renderResults(peopleData);
+                return;
+            }
+
+            const filtered = peopleData.filter(person => 
+                person.name.toLowerCase().includes(query) || 
+                person.id.toLowerCase().includes(query)
+            );
+
+            renderResults(filtered);
+        }
+
+        function copyId(id) {
+            navigator.clipboard.writeText(id).then(() => {
+                // Subtle feedback if needed
+                console.log('Copied ID:', id);
+            });
+        }
+
+        // Initialize on load
+        init();
+    </script>
+</body>
+</html>
